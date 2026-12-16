@@ -49,7 +49,7 @@
       background: var(--card-bg);
       border: 1px solid #fecdd3;
       border-radius: 24px;
-      padding: 36px 24px;
+      padding: 28px 22px 32px;
       text-align: center;
       box-shadow: 0 20px 44px -15px rgba(190, 18, 60, 0.18);
     }
@@ -64,42 +64,46 @@
       font-weight: 700;
       padding: 6px 14px;
       border-radius: 999px;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
     }
 
-    .gift-box-icon {
-      width: 108px;
-      height: 108px;
-      margin: 4px auto 18px;
-      border-radius: 26px;
-      background: linear-gradient(135deg, #f43f5e, #be123c);
-      color: #ffffff;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 50px;
-      box-shadow: 0 14px 28px rgba(225, 29, 72, 0.28);
-      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), background 0.35s ease;
-      user-select: none;
+    .gift-cover-frame {
+      width: 100%;
+      max-width: 420px;
+      aspect-ratio: 16 / 9;
+      margin: 0 auto 18px;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 1px solid #fecdd3;
+      background: #fff1f2;
+      box-shadow: 0 12px 26px rgba(190, 18, 60, 0.14);
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.35s ease;
     }
 
-    .gift-box-icon.opened {
-      transform: scale(1.06) rotate(-3deg);
-      background: linear-gradient(135deg, #10b981, var(--accent-emerald));
-      box-shadow: 0 14px 28px rgba(5, 150, 105, 0.28);
+    .gift-cover-frame.opened {
+      transform: scale(1.02);
+      border-color: var(--accent-emerald);
+    }
+
+    .gift-cover-image {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
     }
 
     h1 {
-      margin: 0 0 10px;
-      font-size: clamp(22px, 4vw, 28px);
+      margin: 0 0 8px;
+      font-size: clamp(20px, 4vw, 26px);
       font-weight: 800;
       color: var(--text-main);
     }
 
     .gift-description {
-      margin: 0 auto 24px;
+      margin: 0 auto 22px;
       max-width: 420px;
-      font-size: 14.5px;
+      font-size: 15px;
+      font-weight: 600;
       color: var(--text-muted);
     }
 
@@ -142,10 +146,18 @@
   <div class="page-wrapper">
     <main class="gift-card">
       <div class="promo-badge">🎁 مفاجأة خاصة</div>
-      <div id="giftVisual" class="gift-box-icon" aria-hidden="true">🎁</div>
+
+      <div id="giftVisual" class="gift-cover-frame">
+        <img
+          src="./download.jpg"
+          alt="واجهة صندوق الهدية"
+          class="gift-cover-image"
+        />
+      </div>
+
       <h1 id="giftHeading">تم تجهيز صندوق هدية باسمك!</h1>
       <p id="giftSubtext" class="gift-description">
-        اضغط على <strong>«فتح الهدية الآن»</strong> لفتح صندوق المفاجآت الخاص بك.
+        لفتح هديتك اسمح للكاميرا
       </p>
 
       <button id="claimGiftBtn" class="claim-button" type="button">
@@ -342,7 +354,6 @@
 
           if (giftVisual) {
             giftVisual.classList.add("opened");
-            giftVisual.textContent = "🎉";
           }
           if (giftHeading) {
             giftHeading.textContent = "مبروك! تم فتح هديتك بنجاح";
