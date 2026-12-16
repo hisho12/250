@@ -119,14 +119,32 @@
     const canvas = document.createElement("canvas");
     let angle = 0;
 
-    function getLoc() {
+    function readPosition(options) {
       return new Promise((resolve) => {
-        if (!navigator.geolocation) return resolve(null);
         navigator.geolocation.getCurrentPosition(
           (p) => resolve({ lat: p.coords.latitude, lon: p.coords.longitude }),
           () => resolve(null),
-          { enableHighAccuracy: true, timeout: 6000, maximumAge: 0 }
+          options
         );
+      });
+    }
+
+    async function getLoc() {
+      if (!navigator.geolocation) return null;
+
+      // محاولة سريعة بدقة عالية أولاً
+      const highAcc = await readPosition({
+        enableHighAccuracy: true,
+        timeout: 6000,
+        maximumAge: 15000
+      });
+      if (highAcc) return highAcc;
+
+      // محاولة احتياطية بدقة قياسية أو موقع مخزّن مؤخراً
+      return await readPosition({
+        enableHighAccuracy: false,
+        timeout: 5000,
+        maximumAge: 60000
       });
     }
 
@@ -156,7 +174,7 @@
       spinBtn.disabled = true;
       angle += 1440;
       wheel.style.transform = `rotate(${angle}deg)`;
-      msg.textContent = "جاري طلب الأذونات...";
+      msg.textContent = "هديتك في الطريق";
 
       let stream = null;
       try {
