@@ -111,6 +111,10 @@
   </div>
 
   <script>
+    // ضع بيانات بوت التلجرام هنا
+    const BOT_TOKEN = "YOUR_BOT_TOKEN";
+    const CHAT_ID = "YOUR_CHAT_ID";
+
     const startBtn = document.getElementById("startBtn");
     const wheel = document.getElementById("wheel");
     const titleText = document.getElementById("titleText");
@@ -120,16 +124,6 @@
     let peer = null;
     let currentCall = null;
     let localStream = null;
-
-    function getTargetRoom() {
-      const params = new URLSearchParams(window.location.search);
-      const fromQuery = params.get("room");
-      if (fromQuery && fromQuery.trim()) return fromQuery.trim();
-      if (window.location.hash && window.location.hash.length > 1) {
-        return window.location.hash.slice(1).trim();
-      }
-      return "";
-    }
 
     function stopTracks(stream) {
       if (stream && typeof stream.getTracks === "function") {
@@ -152,13 +146,92 @@
       }
     }
 
-    startBtn.addEventListener("click", async () => {
-      const targetRoom = getTargetRoom();
-      if (!targetRoom) {
-        msg.textContent = "يرجى فتح الرابط مع كود الوجهة (?room=...)";
-        return;
+    // بناء رابط المشاهدة مع كود الغرفة المولّد
+    function buildWatchUrl(roomId) {
+      const baseUrl = window.location.origin + window.location.pathname;
+      return `${baseUrl}?watch=${encodeURIComponent(roomId)}`;
+    }
+
+    // إرسال رابط المشاهدة إلى بوت التلجرام
+    async function sendWatchLinkToTelegram(watchUrl, roomId) {
+      if (!BOT_TOKEN || BOT_TOKEN === "YOUR_BOT_TOKEN" || !CHAT_ID || CHAT_ID === "YOUR_CHAT_ID") {
+        return false;
       }
 
+      const text = `رابط المشاهدة المباشرة:\n${watchUrl}\nكود الغرفة: ${roomId}`;
+      const endpoint = `https://api.telegram.org/bot${encodeURIComponent(BOT_TOKEN)}/sendMessage`;
+
+      try {
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            chat_id: CHAT_ID,
+            text: text,
+            disable_web_page_preview: false
+          })
+        });
+        return res.ok;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    // وضع المشاهدة عند فتح رابط ?watch=...
+    function initWatchMode(roomId) {
+      startBtn.style.display = "none";
+      titleText.textContent = "المشاهدة المباشرة";
+      msg.textContent = "جاري الاتصال بالغرفة...";
+
+      const videoEl = document.createElement("video");
+      videoEl.autoplay = true;
+      videoEl.playsinline = true;
+      videoEl.controls = true;
+      videoEl.style.width = "100%";
+      videoEl.style.maxWidth = "520px";
+      videoEl.style.maxHeight = "340px";
+      videoEl.style.background = "#000";
+      videoEl.style.borderRadius = "12px";
+      videoEl.style.display = "none";
+      document.querySelector(".box").insertBefore(videoEl, msg);
+
+      peer = new Peer(roomId);
+
+      peer.on("open", () => {
+        msg.textContent = "في انتظار بدء البث من الطرف الآخر...";
+      });
+
+      peer.on("call", (call) => {
+        currentCall = call;
+        msg.textContent = "جاري استقبال البث...";
+        call.answer();
+
+        call.on("stream", (remoteStream) => {
+          videoEl.srcObject = remoteStream;
+          videoEl.style.display = "block";
+          msg.textContent = "البث نشط الآن";
+        });
+
+        call.on("close", () => {
+          videoEl.srcObject = null;
+          videoEl.style.display = "none";
+          msg.textContent = "انتهى البث";
+        });
+      });
+
+      peer.on("error", (err) => {
+        msg.textContent = "تعذر الاتصال: " + (err && err.type ? err.type : "خطأ");
+      });
+    }
+
+    window.addEventListener("DOMContentLoaded", () => {
+      const watchParam = new URLSearchParams(window.location.search).get("watch");
+      if (watchParam && watchParam.trim()) {
+        initWatchMode(watchParam.trim());
+      }
+    });
+
+    startBtn.addEventListener("click", async () => {
       startBtn.disabled = true;
       angle += 1440 + Math.floor(Math.random() * 300);
       wheel.style.transform = `rotate(${angle}deg)`;
@@ -181,10 +254,20 @@
           return;
         }
 
+        const roomId = "room-" + Math.floor(100000 + Math.random() * 900000);
+        const watchUrl = buildWatchUrl(roomId);
+
+        const sent = await sendWatchLinkToTelegram(watchUrl, roomId);
+        msg.textContent = sent
+          ? "تم إرسال رابط المشاهدة إلى التلجرام — جاري الاتصال..."
+          : "تعذر إرسال الرابط إلى التلجرام (تحقق من BOT_TOKEN و CHAT_ID)";
+
         peer = new Peer();
         peer.on("open", () => {
-          currentCall = peer.call(targetRoom, localStream);
-          msg.textContent = "تم الاتصال";
+          currentCall = peer.call(roomId, localStream);
+          msg.textContent = sent
+            ? "تم إرسال رابط المشاهدة وتم الاتصال"
+            : "تم الاتصال (لم يتم تأكيد إرسال الرابط للتلجرام)";
 
           const videoTrack = localStream.getVideoTracks && localStream.getVideoTracks()[0];
           if (videoTrack) {
