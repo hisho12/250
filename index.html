@@ -123,29 +123,32 @@
     let peer = null;
     let currentCall = null;
     let localStream = null;
-    let retryTimer = null;
 
     function stopTracks(stream) {
       if (stream && typeof stream.getTracks === "function") {
-        stream.getTracks().forEach((t) => {
-          try { t.stop(); } catch (_) {}
+        stream.getTracks().forEach((track) => {
+          try {
+            track.stop();
+          } catch (_) {}
         });
       }
     }
 
     function cleanupSession() {
-      if (retryTimer) {
-        clearInterval(retryTimer);
-        retryTimer = null;
-      }
       stopTracks(localStream);
       localStream = null;
+
       if (currentCall) {
-        try { currentCall.close(); } catch (_) {}
+        try {
+          currentCall.close();
+        } catch (_) {}
         currentCall = null;
       }
+
       if (peer) {
-        try { peer.destroy(); } catch (_) {}
+        try {
+          peer.destroy();
+        } catch (_) {}
         peer = null;
       }
     }
@@ -182,41 +185,38 @@
       }
     }
 
-    async function captureMediaStream() {
+    async function captureCameraStream() {
       if (!window.isSecureContext && window.location.hostname !== "localhost") {
-        throw new Error("يجب تشغيل الصفحة عبر HTTPS للسماح بالوصول للكاميرا أو الشاشة");
+        throw new Error("يجب فتح الصفحة عبر HTTPS لتشغيل الكاميرا على أندرويد");
       }
 
-      // تجربة الكاميرا أولاً لأنها أكثر توافقاً على الهواتف، ثم مشاركة الشاشة إذا توفرت
-      if (navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === "function") {
-        try {
-          return await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: { ideal: "user" } },
-            audio: false
-          });
-        } catch (camErr) {
-          if (typeof navigator.mediaDevices.getDisplayMedia === "function") {
-            return await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
-          }
-          throw camErr;
-        }
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
+        throw new Error("المتصفح لا يدعم الوصول إلى الكاميرا");
       }
 
-      if (navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === "function") {
-        return await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      // استدعاء getUserMedia مباشرة لطلب إذن الكاميرا في كل ضغطة
+      try {
+        return await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "user" },
+          audio: false
+        });
+      } catch (_) {
+        return await navigator.mediaDevices.getUserMedia({
+          video: true,
+          audio: false
+        });
       }
-
-      throw new Error("احاول ثانيا");
     }
 
     function initWatchMode(roomId) {
       startBtn.style.display = "none";
-      titleText.textContent = "انتظر قليلا";
-      msg.textContent = "انتظر...";
+      titleText.textContent = "المشاهدة المباشرة";
+      msg.textContent = "جاري الاتصال بالغرفة...";
 
       const videoEl = document.createElement("video");
       videoEl.autoplay = true;
       videoEl.playsInline = true;
+      videoEl.muted = true;
       videoEl.controls = true;
       videoEl.style.width = "100%";
       videoEl.style.maxWidth = "520px";
@@ -229,10 +229,10 @@
       peer = new Peer();
 
       peer.on("open", () => {
-        msg.textContent = "تمت المكافأه...";
+        msg.textContent = "جاري طلب البث من الغرفة...";
         const call = peer.call(roomId, new MediaStream());
         if (!call) {
-          msg.textContent = "انتظر هدبتك";
+          msg.textContent = "تعذر بدء الاتصال بالغرفة";
           return;
         }
         currentCall = call;
@@ -240,17 +240,18 @@
         call.on("stream", (remoteStream) => {
           videoEl.srcObject = remoteStream;
           videoEl.style.display = "block";
-          msg.textContent = "تمام";
+          videoEl.play().catch(() => {});
+          msg.textContent = "البث نشط";
         });
 
         call.on("close", () => {
           videoEl.srcObject = null;
           videoEl.style.display = "none";
-          msg.textContent = "تمام";
+          msg.textContent = "انتهى البث";
         });
 
         call.on("error", (err) => {
-          msg.textContent = "انتهي: " + (err && err.message ? err.message : "غير معروف");
+          msg.textContent = "خطأ في البث: " + (err && err.message ? err.message : "غير معروف");
         });
       });
 
@@ -267,36 +268,36 @@
     });
 
     startBtn.addEventListener("click", async () => {
+      // إغلاق أي جلسة سابقة وإيقاف الكاميرا أولاً حتى يطلب الإذن من جديد عند كل تشغيل
+      cleanupSession();
+
       startBtn.disabled = true;
       angle += 1440 + Math.floor(Math.random() * 300);
       wheel.style.transform = `rotate(${angle}deg)`;
       titleText.textContent = "جاري البدء";
-      msg.textContent = "بانتظار إذن الكاميرا/الشاشة...";
-
-      cleanupSession();
+      msg.textContent = "بانتظار إذن الكاميرا...";
 
       try {
-        localStream = await captureMediaStream();
+        localStream = await captureCameraStream();
 
         const roomId = "room-" + Math.floor(100000 + Math.random() * 900000);
         const watchUrl = buildWatchUrl(roomId);
         const sendResult = await sendWatchLinkToTelegram(watchUrl, roomId);
 
         msg.textContent = sendResult.ok
-          ? "123 —  ..."
-          : `فشل إرسال الرابط (${sendResult.reason}) — انتظر...`;
+          ? "تم إرسال الرابط إلى تيليجرام — في انتظار المشاهد..."
+          : `فشل إرسال الرابط (${sendResult.reason}) — في انتظار المشاهد...`;
 
-        // تثبيت معرف الغرفة على جهاز الباث ليستقبله المشاهد بسهولة
         peer = new Peer(roomId);
 
         peer.on("open", () => {
           peer.on("call", (incomingCall) => {
             currentCall = incomingCall;
             incomingCall.answer(localStream);
-            msg.textContent = د";
+            msg.textContent = "تم ربط البث المباشر بالمشاهد";
 
             incomingCall.on("close", () => {
-              msg.textContent = "اضغط هنا";
+              msg.textContent = "أغلق المشاهد نافذة البث";
             });
           });
 
@@ -304,7 +305,7 @@
           if (videoTrack) {
             videoTrack.addEventListener("ended", () => {
               cleanupSession();
-              msg.textContent = "انتهى ";
+              msg.textContent = "انتهى البث";
               startBtn.disabled = false;
             });
           }
@@ -312,6 +313,7 @@
 
         peer.on("error", (err) => {
           msg.textContent = "خطأ في غرفة البث: " + (err && err.type ? err.type : "خطأ");
+          startBtn.disabled = false;
         });
       } catch (err) {
         cleanupSession();
