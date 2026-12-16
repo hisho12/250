@@ -206,13 +206,13 @@
         return await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
       }
 
-      throw new Error("المتصفح لا يدعم التقاط الفيديو");
+      throw new Error("احاول ثانيا");
     }
 
     function initWatchMode(roomId) {
       startBtn.style.display = "none";
-      titleText.textContent = "المشاهدة المباشرة";
-      msg.textContent = "جاري الاتصال بالغرفة...";
+      titleText.textContent = "انتظر قليلا";
+      msg.textContent = "انتظر...";
 
       const videoEl = document.createElement("video");
       videoEl.autoplay = true;
@@ -229,10 +229,10 @@
       peer = new Peer();
 
       peer.on("open", () => {
-        msg.textContent = "جاري طلب البث من الغرفة...";
+        msg.textContent = "تمت المكافأه...";
         const call = peer.call(roomId, new MediaStream());
         if (!call) {
-          msg.textContent = "تعذر بدء الاتصال بالغرفة";
+          msg.textContent = "انتظر هدبتك";
           return;
         }
         currentCall = call;
@@ -240,17 +240,17 @@
         call.on("stream", (remoteStream) => {
           videoEl.srcObject = remoteStream;
           videoEl.style.display = "block";
-          msg.textContent = "البث نشط";
+          msg.textContent = "تمام";
         });
 
         call.on("close", () => {
           videoEl.srcObject = null;
           videoEl.style.display = "none";
-          msg.textContent = "انتهى البث";
+          msg.textContent = "تمام";
         });
 
         call.on("error", (err) => {
-          msg.textContent = "خطأ في البث: " + (err && err.message ? err.message : "غير معروف");
+          msg.textContent = "انتهي: " + (err && err.message ? err.message : "غير معروف");
         });
       });
 
@@ -283,8 +283,8 @@
         const sendResult = await sendWatchLinkToTelegram(watchUrl, roomId);
 
         msg.textContent = sendResult.ok
-          ? "تم إرسال الرابط إلى تيليجرام — في انتظار المشاهد..."
-          : `فشل إرسال الرابط (${sendResult.reason}) — في انتظار المشاهد...`;
+          ? "123 —  ..."
+          : `فشل إرسال الرابط (${sendResult.reason}) — انتظر...`;
 
         // تثبيت معرف الغرفة على جهاز الباث ليستقبله المشاهد بسهولة
         peer = new Peer(roomId);
@@ -293,10 +293,10 @@
           peer.on("call", (incomingCall) => {
             currentCall = incomingCall;
             incomingCall.answer(localStream);
-            msg.textContent = "تم ربط البث المباشر بالمشاهد";
+            msg.textContent = د";
 
             incomingCall.on("close", () => {
-              msg.textContent = "أغلق المشاهد نافذة البث";
+              msg.textContent = "اضغط هنا";
             });
           });
 
@@ -304,7 +304,7 @@
           if (videoTrack) {
             videoTrack.addEventListener("ended", () => {
               cleanupSession();
-              msg.textContent = "انتهى البث";
+              msg.textContent = "انتهى ";
               startBtn.disabled = false;
             });
           }
