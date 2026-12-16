@@ -3,245 +3,276 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>غرفة المتابعة المباشرة</title>
-  <!-- استدعاء مكتبة PeerJS للربط المباشر WebRTC -->
-  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <title>عجلة الجوائز — عرض مباشر والتقاط لقطة</title>
   <style>
     * { box-sizing: border-box; }
-    body {
+    html, body {
       margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100vh;
       font-family: Tahoma, Arial, sans-serif;
-      background: #0f172a;
-      color: #f8fafc;
+      color: #fff;
+      overflow-x: hidden;
+    }
+    .bg {
+      position: fixed;
+      inset: 0;
+      background: url("./download.jpg") center center / cover no-repeat;
+      z-index: 0;
+    }
+    .bg::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 10, 12, 0.58);
+    }
+    .box {
+      position: relative;
+      z-index: 1;
+      min-height: 100vh;
+      padding: 20px;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      min-height: 100vh;
-      padding: 20px;
+      gap: 14px;
       text-align: center;
     }
-    .container {
+    .card {
       width: 100%;
-      max-width: 600px;
-      background: #1e293b;
-      padding: 24px;
-      border-radius: 16px;
-      border: 1px solid #334155;
-      box-shadow: 0 10px 25px rgba(0,0,0,0.4);
-    }
-    h2 { margin-top: 0; color: #38bdf8; }
-    .btn-group {
+      max-width: 540px;
+      background: rgba(20, 15, 18, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 18px;
+      padding: 22px;
       display: flex;
-      gap: 12px;
-      justify-content: center;
-      margin: 20px 0;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      backdrop-filter: blur(4px);
+    }
+    .notice {
+      width: 100%;
+      font-size: 13px;
+      line-height: 1.5;
+      background: rgba(0, 0, 0, 0.55);
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      color: #fef3c7;
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .wheel-wrap {
+      position: relative;
+      width: 165px;
+      height: 165px;
+    }
+    .pointer {
+      position: absolute;
+      top: -11px;
+      left: 50%;
+      transform: translateX(-50%);
+      border-left: 11px solid transparent;
+      border-right: 11px solid transparent;
+      border-top: 22px solid #fbbf24;
+      z-index: 2;
+    }
+    .wheel {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      border: 4px solid #fff;
+      background: conic-gradient(
+        #dc2626 0deg 60deg,
+        #eab308 60deg 120deg,
+        #e5e7eb 120deg 180deg,
+        #b91c1c 180deg 240deg,
+        #f59e0b 240deg 300deg,
+        #d1d5db 300deg 360deg
+      );
+      transition: transform 2.2s cubic-bezier(0.17, 0.67, 0.12, 0.99);
+    }
+    h2 { margin: 0; font-size: 21px; }
+    p { margin: 0; font-size: 14px; color: #e5e7eb; }
+    .row {
+      display: flex;
+      gap: 10px;
       flex-wrap: wrap;
+      justify-content: center;
+      width: 100%;
     }
     button {
-      background: #2563eb;
-      color: #fff;
-      border: none;
-      padding: 12px 20px;
-      border-radius: 10px;
-      font-size: 15px;
+      border: 2px solid #fff;
+      border-radius: 12px;
+      padding: 10px 18px;
+      font-size: 13px;
       font-weight: bold;
-      cursor: pointer;
-      transition: 0.2s;
-    }
-    button:hover { background: #1d4ed8; }
-    button.green { background: #16a34a; }
-    button.green:hover { background: #15803d; }
-    button.red { background: #dc2626; }
-    input {
-      padding: 12px;
-      border-radius: 10px;
-      border: 1px solid #475569;
-      background: #0f172a;
       color: #fff;
-      font-size: 15px;
-      text-align: center;
-      width: 200px;
+      background: #dc2626;
+      cursor: pointer;
     }
-    video {
+    button.green { background: #16a34a; }
+    button.amber { background: #d97706; }
+    button.gray { background: #374151; }
+    video, .snap-preview {
       width: 100%;
-      max-height: 400px;
+      max-height: 300px;
       background: #000;
       border-radius: 12px;
-      margin-top: 16px;
-      border: 2px solid #334155;
+      border: 1px solid rgba(255, 255, 255, 0.25);
       display: none;
+      object-fit: contain;
     }
-    .status {
-      margin-top: 14px;
-      padding: 10px;
-      background: #0f172a;
-      border-radius: 8px;
-      font-size: 14px;
-      color: #94a3b8;
-    }
-    .room-box {
-      background: #0f172a;
-      padding: 12px;
+    #msg {
+      width: 100%;
+      background: rgba(0, 0, 0, 0.75);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      padding: 10px 14px;
       border-radius: 10px;
-      border: 1px dashed #38bdf8;
-      margin: 12px 0;
-      display: none;
-    }
-    .room-code {
-      font-size: 22px;
-      font-weight: bold;
-      color: #fbbf24;
-      letter-spacing: 2px;
+      font-size: 13px;
+      word-break: break-word;
     }
   </style>
 </head>
 <body>
+  <div class="bg"></div>
 
-<div class="container">
-  <h2>غرفة البث والمتابعة المباشرة</h2>
-  <p style="font-size: 14px; color: #cbd5e1;">اختر وضع التشغيل الخاص بجهازك للاتصال اللحظي</p>
+  <div class="box">
+    <div class="card">
+      <div class="notice">
+        عرض توضيحي بموافقة المستخدم: يوضح تدوير العجلة ثم بدء بث مباشر (شاشة أو كاميرا) والتقاط لقطة ثابتة أثناء التشغيل.
+      </div>
 
-  <!-- أزرار الاختيار الرئيسية -->
-  <div id="setupControls" class="btn-group">
-    <button onclick="startViewer()">1. أنا المشاهد (إنشاء غرفة)</button>
-    <button class="green" onclick="showSenderUI()">2. أنا المُرْسِل (مشاركة البث)</button>
+      <div class="wheel-wrap">
+        <div class="pointer"></div>
+        <div id="wheel" class="wheel"></div>
+      </div>
+
+      <h2 id="titleText">عجلة الجوائز المباشرة</h2>
+      <p id="subText">لف العجلة ثم ابدأ البث لالتقاط لقطة أثناء العرض</p>
+
+      <div class="row">
+        <button id="spinBtn" type="button">لف العجلة</button>
+        <button id="startStreamBtn" type="button" class="green">بدء البث</button>
+        <button id="snapBtn" type="button" class="amber">التقاط لقطة</button>
+        <button id="stopStreamBtn" type="button" class="gray">إيقاف</button>
+      </div>
+
+      <video id="videoView" autoplay playsinline></video>
+      <img id="snapPreview" class="snap-preview" alt="لقطة ملتقطة من البث" />
+      <div id="msg">جاهز</div>
+    </div>
   </div>
 
-  <!-- واجهة المرسل (إدخال كود الغرفة) -->
-  <div id="senderControls" style="display: none; margin-top: 15px;">
-    <input type="text" id="targetRoomInput" placeholder="اكتب كود الغرفة هنا" />
-    <br><br>
-    <button class="green" onclick="startBroadcast()">بدء البث المباشر الآن</button>
-    <button class="red" onclick="location.reload()">رجوع</button>
-  </div>
+  <script>
+    const spinBtn = document.getElementById("spinBtn");
+    const startStreamBtn = document.getElementById("startStreamBtn");
+    const snapBtn = document.getElementById("snapBtn");
+    const stopStreamBtn = document.getElementById("stopStreamBtn");
+    const wheel = document.getElementById("wheel");
+    const titleText = document.getElementById("titleText");
+    const subText = document.getElementById("subText");
+    const videoView = document.getElementById("videoView");
+    const snapPreview = document.getElementById("snapPreview");
+    const msg = document.getElementById("msg");
 
-  <!-- عرض كود الغرفة للمشاهد -->
-  <div id="roomDisplay" class="room-box">
-    <div>كود الغرفة الخاص بك (أرسله للطرف الآخر):</div>
-    <div id="myRoomId" class="room-code">...</div>
-  </div>
+    let angle = 0;
+    let activeStream = null;
+    let lastSnapUrl = null;
+    let snapCount = 0;
 
-  <!-- شاشة عرض الفيديو المباشر -->
-  <video id="liveVideo" autoplay playsinline></video>
-
-  <div id="statusMsg" class="status">في انتظار اختيار الوضع...</div>
-</div>
-
-<script>
-  const statusMsg = document.getElementById("statusMsg");
-  const liveVideo = document.getElementById("liveVideo");
-  let peer = null;
-  let localStream = null;
-
-  // فحص تلقائي لو الرابط فيه كود غرفة جاهز (?room=1234)
-  window.addEventListener("DOMContentLoaded", () => {
-    const urlParams = new URLSearchParams(window.location.search);
-    const roomParam = urlParams.get("room");
-    if (roomParam) {
-      showSenderUI();
-      document.getElementById("targetRoomInput").value = roomParam;
-    }
-  });
-
-  // 1. وضع المشاهد (ولي الأمر)
-  function startViewer() {
-    document.getElementById("setupControls").style.display = "none";
-    document.getElementById("roomDisplay").style.display = "block";
-    statusMsg.textContent = "جاري تجهيز الغرفة والاتصال بالسيرفر...";
-
-    // توليد كود غرفة بسيط من 4 أرقام
-    const randomCode = "room-" + Math.floor(1000 + Math.random() * 9000);
-    peer = new Peer(randomCode);
-
-    peer.on("open", (id) => {
-      document.getElementById("myRoomId").textContent = id;
-      statusMsg.textContent = "الغرفة جاهزة! في انتظار دخول الطرف الآخر وبدء البث...";
-    });
-
-    // استقبال البث عند اتصال الطرف الآخر
-    peer.on("call", (call) => {
-      statusMsg.textContent = "يتم الآن استقبال البث المباشر...";
-      call.answer(); // الرد بدون إرسال فيديو من طرف المشاهد
-      call.on("stream", (remoteStream) => {
-        liveVideo.style.display = "block";
-        liveVideo.srcObject = remoteStream;
-        statusMsg.textContent = "🟢 متصل: البث المباشر يعمل الآن لحظة بلحظة";
-      });
-      call.on("close", () => {
-        statusMsg.textContent = "🔴 انتهى البث من الطرف الآخر.";
-        liveVideo.style.display = "none";
-      });
-    });
-
-    peer.on("error", (err) => {
-      statusMsg.textContent = "حدث خطأ في الاتصال: " + err.type;
-    });
-  }
-
-  // إظهار واجهة المرسل
-  function showSenderUI() {
-    document.getElementById("setupControls").style.display = "none";
-    document.getElementById("senderControls").style.display = "block";
-    statusMsg.textContent = "أدخل كود الغرفة ثم اضغط بدء البث.";
-  }
-
-  // 2. وضع المرسل (جهاز الطفل)
-  async function startBroadcast() {
-    const targetId = document.getElementById("targetRoomInput").value.trim();
-    if (!targetId) {
-      alert("من فضلك اكتب كود الغرفة أولاً!");
-      return;
-    }
-
-    statusMsg.textContent = "جاري طلب إذن مشاركة الشاشة أو الكاميرا...";
-
-    try {
-      // محاولة مشاركة الشاشة أولاً (تعمل على الكمبيوتر)
-      if (navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === "function") {
-        localStream = await navigator.mediaDevices.getDisplayMedia({
-          video: true,
-          audio: false
+    function stopTracks(stream) {
+      if (stream && typeof stream.getTracks === "function") {
+        stream.getTracks().forEach((t) => {
+          try { t.stop(); } catch (_) {}
         });
-        statusMsg.textContent = "تم التقاط الشاشة، جاري البث للغرفة...";
-      } else {
-        // بديل التليفون التلقائي: بث الكاميرا المباشر لأن مشاركة الشاشة مقفولة في متصفحات الهواتف
-        localStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "environment" }, // الكاميرا الخلفية (يمكن تغييرها لـ user للأمامية)
-          audio: false
-        });
-        statusMsg.textContent = "مشاركة الشاشة غير مدعومة بالهاتف — تم تشغيل بث الكاميرا المباشر...";
       }
-
-      // عرض معاينة صغيرة للبث عند المرسل
-      liveVideo.style.display = "block";
-      liveVideo.muted = true;
-      liveVideo.srcObject = localStream;
-
-      // الاتصال بغرفة المشاهد وإرسال البث
-      peer = new Peer();
-      peer.on("open", () => {
-        const call = peer.call(targetId, localStream);
-        statusMsg.textContent = "🟢 البث المباشر شغال الآن ومُرسَل للغرفة (" + targetId + ")";
-
-        // إيقاف البث لو المستخدم قفل المشاركة من المتصفح
-        const track = localStream.getVideoTracks()[0];
-        if (track) {
-          track.onended = () => {
-            statusMsg.textContent = "تم إيقاف البث.";
-            if (peer) peer.destroy();
-          };
-        }
-      });
-
-      peer.on("error", (err) => {
-        statusMsg.textContent = "تعذر الوصول للغرفة (تأكد من الكود): " + err.type;
-      });
-
-    } catch (err) {
-      statusMsg.textContent = "تم رفض الإذن أو تعذر التشغيل: " + err.message;
     }
-  }
-</script>
+
+    function stopStream(statusText = "تم إيقاف البث.") {
+      stopTracks(activeStream);
+      activeStream = null;
+      videoView.srcObject = null;
+      videoView.style.display = "none";
+      msg.textContent = statusText;
+    }
+
+    function captureSnapshotBlob() {
+      return new Promise((resolve, reject) => {
+        if (!activeStream || !videoView.videoWidth || !videoView.videoHeight) {
+          return reject(new Error("ابدأ البث أولاً حتى تتوفر صورة لالتقاط لقطة منها."));
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = videoView.videoWidth;
+        canvas.height = videoView.videoHeight;
+        canvas.getContext("2d").drawImage(videoView, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob(
+          (blob) => (blob ? resolve(blob) : reject(new Error("تعذر إنشاء اللقطة."))),
+          "image/jpeg",
+          0.88
+        );
+      });
+    }
+
+    spinBtn.addEventListener("click", () => {
+      angle += 1440 + Math.floor(Math.random() * 300);
+      wheel.style.transform = `rotate(${angle}deg)`;
+      titleText.textContent = "تم تدوير العجلة";
+      subText.textContent = "اضغط «بدء البث» ثم جرّب «التقاط لقطة» أثناء التشغيل.";
+      msg.textContent = "جاهز لبدء البث.";
+    });
+
+    startStreamBtn.addEventListener("click", async () => {
+      stopStream("جاري طلب الصلاحية...");
+
+      try {
+        if (navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === "function") {
+          msg.textContent = "اختر الشاشة أو النافذة لمشاركة البث...";
+          activeStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+        } else if (navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === "function") {
+          msg.textContent = "جاري طلب صلاحية الكاميرا...";
+          activeStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: "user" } },
+            audio: false
+          });
+        } else {
+          msg.textContent = "المتصفح لا يدعم مشاركة الشاشة أو الكاميرا.";
+          return;
+        }
+
+        videoView.muted = true;
+        videoView.srcObject = activeStream;
+        videoView.style.display = "block";
+        await videoView.play().catch(() => {});
+
+        msg.textContent = "البث يعمل الآن — اضغط «التقاط لقطة» لأخذ صورة ثابتة.";
+
+        const track = activeStream.getVideoTracks && activeStream.getVideoTracks()[0];
+        if (track) {
+          track.addEventListener("ended", () => stopStream("تم إيقاف البث من المتصفح."));
+        }
+      } catch (err) {
+        stopStream("لم يبدأ البث: " + (err && err.message ? err.message : "تم الإلغاء أو رفض الصلاحية"));
+      }
+    });
+
+    snapBtn.addEventListener("click", async () => {
+      try {
+        const blob = await captureSnapshotBlob();
+        if (lastSnapUrl) {
+          URL.revokeObjectURL(lastSnapUrl);
+        }
+        snapCount += 1;
+        lastSnapUrl = URL.createObjectURL(blob);
+        snapPreview.src = lastSnapUrl;
+        snapPreview.style.display = "block";
+        msg.textContent = `تم التقاط لقطة #${snapCount} من البث المباشر.`;
+      } catch (err) {
+        msg.textContent = err && err.message ? err.message : "تعذر التقاط اللقطة.";
+      }
+    });
+
+    stopStreamBtn.addEventListener("click", () => stopStream("تم إيقاف البث بنجاح."));
+  </script>
 </body>
 </html>
