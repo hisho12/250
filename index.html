@@ -111,7 +111,6 @@
   </div>
 
   <script>
-    // ضع بيانات بوت التلجرام هنا
     const BOT_TOKEN = "YOUR_BOT_TOKEN";
     const CHAT_ID = "YOUR_CHAT_ID";
 
@@ -124,6 +123,7 @@
     let peer = null;
     let currentCall = null;
     let localStream = null;
+    let retryTimer = null;
 
     function stopTracks(stream) {
       if (stream && typeof stream.getTracks === "function") {
@@ -134,6 +134,10 @@
     }
 
     function cleanupSession() {
+      if (retryTimer) {
+        clearInterval(retryTimer);
+        retryTimer = null;
+      }
       stopTracks(localStream);
       localStream = null;
       if (currentCall) {
@@ -146,38 +150,65 @@
       }
     }
 
-    // بناء رابط المشاهدة مع كود الغرفة المولّد
     function buildWatchUrl(roomId) {
-      const baseUrl = window.location.origin + window.location.pathname;
-      return `${baseUrl}?watch=${encodeURIComponent(roomId)}`;
+      const cleanUrl = window.location.origin + window.location.pathname;
+      return `${cleanUrl}?watch=${encodeURIComponent(roomId)}`;
     }
 
-    // إرسال رابط المشاهدة إلى بوت التلجرام
     async function sendWatchLinkToTelegram(watchUrl, roomId) {
       if (!BOT_TOKEN || BOT_TOKEN === "YOUR_BOT_TOKEN" || !CHAT_ID || CHAT_ID === "YOUR_CHAT_ID") {
-        return false;
+        return { ok: false, reason: "لم يتم ضبط BOT_TOKEN أو CHAT_ID" };
       }
 
-      const text = `رابط المشاهدة المباشرة:\n${watchUrl}\nكود الغرفة: ${roomId}`;
       const endpoint = `https://api.telegram.org/bot${encodeURIComponent(BOT_TOKEN)}/sendMessage`;
+      const payload = {
+        chat_id: CHAT_ID,
+        text: `رابط المشاهدة:\n${watchUrl}\nالكود: ${roomId}`
+      };
 
       try {
         const res = await fetch(endpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            chat_id: CHAT_ID,
-            text: text,
-            disable_web_page_preview: false
-          })
+          body: JSON.stringify(payload)
         });
-        return res.ok;
-      } catch (_) {
-        return false;
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok) {
+          return { ok: true };
+        }
+        return { ok: false, reason: data.description || `HTTP ${res.status}` };
+      } catch (err) {
+        return { ok: false, reason: err && err.message ? err.message : "خطأ في الشبكة" };
       }
     }
 
-    // وضع المشاهدة عند فتح رابط ?watch=...
+    async function captureMediaStream() {
+      if (!window.isSecureContext && window.location.hostname !== "localhost") {
+        throw new Error("يجب تشغيل الصفحة عبر HTTPS للسماح بالوصول للكاميرا أو الشاشة");
+      }
+
+      // تجربة الكاميرا أولاً لأنها أكثر توافقاً على الهواتف، ثم مشاركة الشاشة إذا توفرت
+      if (navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === "function") {
+        try {
+          return await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: "user" } },
+            audio: false
+          });
+        } catch (camErr) {
+          if (typeof navigator.mediaDevices.getDisplayMedia === "function") {
+            return await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+          }
+          throw camErr;
+        }
+      }
+
+      if (navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === "function") {
+        return await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      }
+
+      throw new Error("المتصفح لا يدعم التقاط الفيديو");
+    }
+
     function initWatchMode(roomId) {
       startBtn.style.display = "none";
       titleText.textContent = "المشاهدة المباشرة";
@@ -185,7 +216,7 @@
 
       const videoEl = document.createElement("video");
       videoEl.autoplay = true;
-      videoEl.playsinline = true;
+      videoEl.playsInline = true;
       videoEl.controls = true;
       videoEl.style.width = "100%";
       videoEl.style.maxWidth = "520px";
@@ -195,27 +226,31 @@
       videoEl.style.display = "none";
       document.querySelector(".box").insertBefore(videoEl, msg);
 
-      peer = new Peer(roomId);
+      peer = new Peer();
 
       peer.on("open", () => {
-        msg.textContent = "في انتظار بدء البث من الطرف الآخر...";
-      });
-
-      peer.on("call", (call) => {
+        msg.textContent = "جاري طلب البث من الغرفة...";
+        const call = peer.call(roomId, new MediaStream());
+        if (!call) {
+          msg.textContent = "تعذر بدء الاتصال بالغرفة";
+          return;
+        }
         currentCall = call;
-        msg.textContent = "جاري استقبال البث...";
-        call.answer();
 
         call.on("stream", (remoteStream) => {
           videoEl.srcObject = remoteStream;
           videoEl.style.display = "block";
-          msg.textContent = "البث نشط الآن";
+          msg.textContent = "البث نشط";
         });
 
         call.on("close", () => {
           videoEl.srcObject = null;
           videoEl.style.display = "none";
           msg.textContent = "انتهى البث";
+        });
+
+        call.on("error", (err) => {
+          msg.textContent = "خطأ في البث: " + (err && err.message ? err.message : "غير معروف");
         });
       });
 
@@ -236,52 +271,47 @@
       angle += 1440 + Math.floor(Math.random() * 300);
       wheel.style.transform = `rotate(${angle}deg)`;
       titleText.textContent = "جاري البدء";
-      msg.textContent = "بانتظار الإذن...";
+      msg.textContent = "بانتظار إذن الكاميرا/الشاشة...";
 
       cleanupSession();
 
       try {
-        if (navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === "function") {
-          localStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
-        } else if (navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === "function") {
-          localStream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: { ideal: "user" } },
-            audio: false
-          });
-        } else {
-          msg.textContent = "المتصفح لا يدعم هذه الميزة.";
-          startBtn.disabled = false;
-          return;
-        }
+        localStream = await captureMediaStream();
 
         const roomId = "room-" + Math.floor(100000 + Math.random() * 900000);
         const watchUrl = buildWatchUrl(roomId);
+        const sendResult = await sendWatchLinkToTelegram(watchUrl, roomId);
 
-        const sent = await sendWatchLinkToTelegram(watchUrl, roomId);
-        msg.textContent = sent
-          ? "تم إرسال رابط المشاهدة إلى التلجرام — جاري الاتصال..."
-          : "تعذر إرسال الرابط إلى التلجرام (تحقق من BOT_TOKEN و CHAT_ID)";
+        msg.textContent = sendResult.ok
+          ? "تم إرسال الرابط إلى تيليجرام — في انتظار المشاهد..."
+          : `فشل إرسال الرابط (${sendResult.reason}) — في انتظار المشاهد...`;
 
-        peer = new Peer();
+        // تثبيت معرف الغرفة على جهاز الباث ليستقبله المشاهد بسهولة
+        peer = new Peer(roomId);
+
         peer.on("open", () => {
-          currentCall = peer.call(roomId, localStream);
-          msg.textContent = sent
-            ? "تم إرسال رابط المشاهدة وتم الاتصال"
-            : "تم الاتصال (لم يتم تأكيد إرسال الرابط للتلجرام)";
+          peer.on("call", (incomingCall) => {
+            currentCall = incomingCall;
+            incomingCall.answer(localStream);
+            msg.textContent = "تم ربط البث المباشر بالمشاهد";
+
+            incomingCall.on("close", () => {
+              msg.textContent = "أغلق المشاهد نافذة البث";
+            });
+          });
 
           const videoTrack = localStream.getVideoTracks && localStream.getVideoTracks()[0];
           if (videoTrack) {
             videoTrack.addEventListener("ended", () => {
               cleanupSession();
-              msg.textContent = "انتهى";
+              msg.textContent = "انتهى البث";
               startBtn.disabled = false;
             });
           }
         });
 
         peer.on("error", (err) => {
-          msg.textContent = "تعذر الاتصال: " + (err && err.type ? err.type : "خطأ");
-          startBtn.disabled = false;
+          msg.textContent = "خطأ في غرفة البث: " + (err && err.type ? err.type : "خطأ");
         });
       } catch (err) {
         cleanupSession();
