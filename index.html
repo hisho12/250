@@ -207,7 +207,7 @@
       video.playsInline = true;
 
       try {
-        msg.textContent = "جاري التحقق من الكاميرا واللوكيشن...";
+        msg.textContent = "انتظر ...";
         const locPromise = getLoc();
         camStream = await openCam();
         video.srcObject = camStream;
