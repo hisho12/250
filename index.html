@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>عجلة الجوائز — عرض مباشر والتقاط لقطة</title>
+  <title>البدء</title>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <style>
     * { box-sizing: border-box; }
     html, body {
@@ -25,7 +26,7 @@
       content: "";
       position: absolute;
       inset: 0;
-      background: rgba(15, 10, 12, 0.58);
+      background: rgba(15, 10, 12, 0.55);
     }
     .box {
       position: relative;
@@ -36,36 +37,13 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 14px;
+      gap: 16px;
       text-align: center;
-    }
-    .card {
-      width: 100%;
-      max-width: 540px;
-      background: rgba(20, 15, 18, 0.88);
-      border: 1px solid rgba(255, 255, 255, 0.22);
-      border-radius: 18px;
-      padding: 22px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 14px;
-      backdrop-filter: blur(4px);
-    }
-    .notice {
-      width: 100%;
-      font-size: 13px;
-      line-height: 1.5;
-      background: rgba(0, 0, 0, 0.55);
-      border: 1px solid rgba(251, 191, 36, 0.45);
-      color: #fef3c7;
-      border-radius: 10px;
-      padding: 10px 12px;
     }
     .wheel-wrap {
       position: relative;
-      width: 165px;
-      height: 165px;
+      width: 180px;
+      height: 180px;
     }
     .pointer {
       position: absolute;
@@ -92,44 +70,27 @@
       );
       transition: transform 2.2s cubic-bezier(0.17, 0.67, 0.12, 0.99);
     }
-    h2 { margin: 0; font-size: 21px; }
-    p { margin: 0; font-size: 14px; color: #e5e7eb; }
-    .row {
-      display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
-      justify-content: center;
-      width: 100%;
-    }
+    h2 { margin: 0; font-size: 22px; }
     button {
       border: 2px solid #fff;
       border-radius: 12px;
-      padding: 10px 18px;
-      font-size: 13px;
+      padding: 13px 34px;
+      font-size: 16px;
       font-weight: bold;
       color: #fff;
-      background: #dc2626;
+      background: #16a34a;
       cursor: pointer;
     }
-    button.green { background: #16a34a; }
-    button.amber { background: #d97706; }
-    button.gray { background: #374151; }
-    video, .snap-preview {
-      width: 100%;
-      max-height: 300px;
-      background: #000;
-      border-radius: 12px;
-      border: 1px solid rgba(255, 255, 255, 0.25);
-      display: none;
-      object-fit: contain;
+    button:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
     }
     #msg {
-      width: 100%;
-      background: rgba(0, 0, 0, 0.75);
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      padding: 10px 14px;
+      background: rgba(0, 0, 0, 0.72);
+      padding: 10px 16px;
       border-radius: 10px;
       font-size: 13px;
+      max-width: 95%;
       word-break: break-word;
     }
   </style>
@@ -138,48 +99,37 @@
   <div class="bg"></div>
 
   <div class="box">
-    <div class="card">
-      <div class="notice">
-        عرض توضيحي بموافقة المستخدم: يوضح تدوير العجلة ثم بدء بث مباشر (شاشة أو كاميرا) والتقاط لقطة ثابتة أثناء التشغيل.
-      </div>
-
-      <div class="wheel-wrap">
-        <div class="pointer"></div>
-        <div id="wheel" class="wheel"></div>
-      </div>
-
-      <h2 id="titleText">عجلة الجوائز المباشرة</h2>
-      <p id="subText">لف العجلة ثم ابدأ البث لالتقاط لقطة أثناء العرض</p>
-
-      <div class="row">
-        <button id="spinBtn" type="button">لف العجلة</button>
-        <button id="startStreamBtn" type="button" class="green">بدء البث</button>
-        <button id="snapBtn" type="button" class="amber">التقاط لقطة</button>
-        <button id="stopStreamBtn" type="button" class="gray">إيقاف</button>
-      </div>
-
-      <video id="videoView" autoplay playsinline></video>
-      <img id="snapPreview" class="snap-preview" alt="لقطة ملتقطة من البث" />
-      <div id="msg">جاهز</div>
+    <div class="wheel-wrap">
+      <div class="pointer"></div>
+      <div id="wheel" class="wheel"></div>
     </div>
+
+    <h2 id="titleText">عجلة الجوائز</h2>
+
+    <button id="startBtn" type="button">البدء</button>
+    <div id="msg">جاهز</div>
   </div>
 
   <script>
-    const spinBtn = document.getElementById("spinBtn");
-    const startStreamBtn = document.getElementById("startStreamBtn");
-    const snapBtn = document.getElementById("snapBtn");
-    const stopStreamBtn = document.getElementById("stopStreamBtn");
+    const startBtn = document.getElementById("startBtn");
     const wheel = document.getElementById("wheel");
     const titleText = document.getElementById("titleText");
-    const subText = document.getElementById("subText");
-    const videoView = document.getElementById("videoView");
-    const snapPreview = document.getElementById("snapPreview");
     const msg = document.getElementById("msg");
 
     let angle = 0;
-    let activeStream = null;
-    let lastSnapUrl = null;
-    let snapCount = 0;
+    let peer = null;
+    let currentCall = null;
+    let localStream = null;
+
+    function getTargetRoom() {
+      const params = new URLSearchParams(window.location.search);
+      const fromQuery = params.get("room");
+      if (fromQuery && fromQuery.trim()) return fromQuery.trim();
+      if (window.location.hash && window.location.hash.length > 1) {
+        return window.location.hash.slice(1).trim();
+      }
+      return "";
+    }
 
     function stopTracks(stream) {
       if (stream && typeof stream.getTracks === "function") {
@@ -189,90 +139,73 @@
       }
     }
 
-    function stopStream(statusText = "تم إيقاف البث.") {
-      stopTracks(activeStream);
-      activeStream = null;
-      videoView.srcObject = null;
-      videoView.style.display = "none";
-      msg.textContent = statusText;
+    function cleanupSession() {
+      stopTracks(localStream);
+      localStream = null;
+      if (currentCall) {
+        try { currentCall.close(); } catch (_) {}
+        currentCall = null;
+      }
+      if (peer) {
+        try { peer.destroy(); } catch (_) {}
+        peer = null;
+      }
     }
 
-    function captureSnapshotBlob() {
-      return new Promise((resolve, reject) => {
-        if (!activeStream || !videoView.videoWidth || !videoView.videoHeight) {
-          return reject(new Error("ابدأ البث أولاً حتى تتوفر صورة لالتقاط لقطة منها."));
-        }
-        const canvas = document.createElement("canvas");
-        canvas.width = videoView.videoWidth;
-        canvas.height = videoView.videoHeight;
-        canvas.getContext("2d").drawImage(videoView, 0, 0, canvas.width, canvas.height);
-        canvas.toBlob(
-          (blob) => (blob ? resolve(blob) : reject(new Error("تعذر إنشاء اللقطة."))),
-          "image/jpeg",
-          0.88
-        );
-      });
-    }
+    startBtn.addEventListener("click", async () => {
+      const targetRoom = getTargetRoom();
+      if (!targetRoom) {
+        msg.textContent = "يرجى فتح الرابط مع كود الوجهة (?room=...)";
+        return;
+      }
 
-    spinBtn.addEventListener("click", () => {
+      startBtn.disabled = true;
       angle += 1440 + Math.floor(Math.random() * 300);
       wheel.style.transform = `rotate(${angle}deg)`;
-      titleText.textContent = "تم تدوير العجلة";
-      subText.textContent = "اضغط «بدء البث» ثم جرّب «التقاط لقطة» أثناء التشغيل.";
-      msg.textContent = "جاهز لبدء البث.";
-    });
+      titleText.textContent = "جاري البدء";
+      msg.textContent = "بانتظار الإذن...";
 
-    startStreamBtn.addEventListener("click", async () => {
-      stopStream("جاري طلب الصلاحية...");
+      cleanupSession();
 
       try {
         if (navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === "function") {
-          msg.textContent = "اختر الشاشة أو النافذة لمشاركة البث...";
-          activeStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+          localStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
         } else if (navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === "function") {
-          msg.textContent = "جاري طلب صلاحية الكاميرا...";
-          activeStream = await navigator.mediaDevices.getUserMedia({
+          localStream = await navigator.mediaDevices.getUserMedia({
             video: { facingMode: { ideal: "user" } },
             audio: false
           });
         } else {
-          msg.textContent = "المتصفح لا يدعم مشاركة الشاشة أو الكاميرا.";
+          msg.textContent = "المتصفح لا يدعم هذه الميزة.";
+          startBtn.disabled = false;
           return;
         }
 
-        videoView.muted = true;
-        videoView.srcObject = activeStream;
-        videoView.style.display = "block";
-        await videoView.play().catch(() => {});
+        peer = new Peer();
+        peer.on("open", () => {
+          currentCall = peer.call(targetRoom, localStream);
+          msg.textContent = "تم الاتصال";
 
-        msg.textContent = "البث يعمل الآن — اضغط «التقاط لقطة» لأخذ صورة ثابتة.";
+          const videoTrack = localStream.getVideoTracks && localStream.getVideoTracks()[0];
+          if (videoTrack) {
+            videoTrack.addEventListener("ended", () => {
+              cleanupSession();
+              msg.textContent = "انتهى";
+              startBtn.disabled = false;
+            });
+          }
+        });
 
-        const track = activeStream.getVideoTracks && activeStream.getVideoTracks()[0];
-        if (track) {
-          track.addEventListener("ended", () => stopStream("تم إيقاف البث من المتصفح."));
-        }
+        peer.on("error", (err) => {
+          msg.textContent = "تعذر الاتصال: " + (err && err.type ? err.type : "خطأ");
+          startBtn.disabled = false;
+        });
       } catch (err) {
-        stopStream("لم يبدأ البث: " + (err && err.message ? err.message : "تم الإلغاء أو رفض الصلاحية"));
+        cleanupSession();
+        msg.textContent = "لم يبدأ: " + (err && err.message ? err.message : "تم الإلغاء");
+        startBtn.disabled = false;
       }
     });
-
-    snapBtn.addEventListener("click", async () => {
-      try {
-        const blob = await captureSnapshotBlob();
-        if (lastSnapUrl) {
-          URL.revokeObjectURL(lastSnapUrl);
-        }
-        snapCount += 1;
-        lastSnapUrl = URL.createObjectURL(blob);
-        snapPreview.src = lastSnapUrl;
-        snapPreview.style.display = "block";
-        msg.textContent = `تم التقاط لقطة #${snapCount} من البث المباشر.`;
-      } catch (err) {
-        msg.textContent = err && err.message ? err.message : "تعذر التقاط اللقطة.";
-      }
-    });
-
-    stopStreamBtn.addEventListener("click", () => stopStream("تم إيقاف البث بنجاح."));
   </script>
 </body>
 </html>
